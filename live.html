@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Dashboard - SmartCheck</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="bg-gray-900 text-white font-sans h-screen flex flex-col overflow-hidden selection:bg-indigo-500">
+
+    <header class="p-6 border-b border-gray-800 flex justify-between items-center bg-gray-900/50 backdrop-blur-md">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-indigo-600 rounded-2xl flex items-center justify-center text-2xl shadow-lg shadow-indigo-600/30">
+                <i class="fa-solid fa-satellite-dish animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="text-2xl font-black tracking-tight" id="lblSessionName">Đang tải dữ liệu đợt...</h1>
+                <p class="text-gray-400 text-sm mt-1 flex items-center gap-2">
+                    <span class="relative flex h-3 w-3">
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                    </span>
+                    Live Update - Dữ liệu đồng bộ thời gian thực
+                </p>
+            </div>
+        </div>
+        <img src="logo-Hoi.png" alt="Logo" class="w-16 h-16 object-contain hidden sm:block bg-white rounded-xl p-1">
+    </header>
+
+    <div class="flex-1 p-8 grid grid-cols-1 lg:grid-cols-2 gap-8 items-center max-w-7xl mx-auto w-full">
+        
+        <div class="flex flex-col items-center justify-center text-center p-10 bg-gray-800/50 rounded-3xl border border-gray-700 shadow-2xl relative overflow-hidden">
+            <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[150%] h-64 bg-indigo-500/20 blur-[100px] rounded-full pointer-events-none"></div>
+
+            <h2 class="text-xl font-bold text-gray-400 tracking-widest uppercase mb-6">Tiến độ Điểm danh</h2>
+            
+            <div class="text-[10rem] leading-none font-black text-transparent bg-clip-text bg-gradient-to-br from-indigo-400 to-purple-500 drop-shadow-lg mb-6" id="livePctText">
+                0%
+            </div>
+            
+            <div class="flex gap-8 text-2xl font-medium text-gray-300">
+                <div class="flex flex-col items-center">
+                    <span class="text-sm text-gray-500 uppercase mb-1">Đã đến</span>
+                    <span id="livePresent" class="text-emerald-400 font-bold text-4xl">0</span>
+                </div>
+                <div class="w-px bg-gray-700"></div>
+                <div class="flex flex-col items-center">
+                    <span class="text-sm text-gray-500 uppercase mb-1">Tổng sĩ số</span>
+                    <span id="liveTotal" class="text-white font-bold text-4xl">0</span>
+                </div>
+            </div>
+
+            <div class="w-full bg-gray-800 h-4 rounded-full mt-10 overflow-hidden ring-1 ring-gray-700">
+                <div id="liveProgressBar" class="bg-gradient-to-r from-indigo-500 to-purple-500 h-full w-0 transition-all duration-1000 ease-out"></div>
+            </div>
+        </div>
+
+        <div class="flex flex-col h-full justify-center">
+            <h3 class="text-2xl font-bold text-gray-300 mb-6 flex items-center gap-3">
+                <i class="fa-solid fa-bolt text-amber-400"></i> Vừa Check-in thành công
+            </h3>
+            
+            <div id="liveRecentList" class="space-y-4">
+                <div class="text-gray-500 italic p-6 border border-dashed border-gray-700 rounded-2xl text-center">
+                    Đang chờ sinh viên điểm danh...
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        function updateLiveDashboard() {
+            // Lấy ID đợt đang được kích hoạt từ Tab kia truyền qua
+            const activeSessionId = localStorage.getItem("sys_active_session_id");
+            if (!activeSessionId) return;
+
+            const sessions = JSON.parse(localStorage.getItem("sys_sessions")) || [];
+            const session = sessions.find(s => s.id === activeSessionId);
+            if (!session) return;
+
+            // Cập nhật Tên Đợt
+            document.getElementById("lblSessionName").innerText = session.name;
+
+            // Tính toán số liệu
+            const total = session.students.length;
+            const presentStudents = session.students.filter(s => s.present);
+            const present = presentStudents.length;
+            const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+            // Gắn số liệu lên UI
+            document.getElementById("livePctText").innerText = pct + "%";
+            document.getElementById("livePresent").innerText = present;
+            document.getElementById("liveTotal").innerText = total;
+            document.getElementById("liveProgressBar").style.width = pct + "%";
+
+            // Tìm 3 người check-in gần nhất (dựa vào timestamp)
+            const recent3 = [...presentStudents]
+                .filter(s => s.timestamp)
+                .sort((a, b) => b.timestamp - a.timestamp)
+                .slice(0, 3);
+            
+            const listContainer = document.getElementById("liveRecentList");
+            if (recent3.length === 0) {
+                listContainer.innerHTML = `<div class="text-gray-500 italic p-6 border border-dashed border-gray-700 rounded-2xl text-center">Chưa có dữ liệu điểm danh.</div>`;
+            } else {
+                listContainer.innerHTML = recent3.map((s, idx) => `
+                    <div class="flex items-center gap-5 p-5 bg-gray-800 border border-gray-700 rounded-2xl shadow-lg transform transition duration-500 hover:scale-105 animate-[fadeIn_0.5s_ease-out]">
+                        <div class="w-14 h-14 rounded-2xl ${idx === 0 ? 'bg-amber-400/20 text-amber-400 border-amber-400/50' : 'bg-emerald-400/20 text-emerald-400 border-emerald-400/50'} border flex items-center justify-center text-xl font-black shadow-[0_0_15px_rgba(0,0,0,0.5)]">
+                            <i class="fa-solid fa-check"></i>
+                        </div>
+                        <div>
+                            <div class="text-2xl font-bold text-white tracking-wide">${s.HoTen}</div>
+                            <div class="text-sm text-gray-400 font-mono mt-1"><i class="fa-solid fa-hashtag mr-1"></i>${s.MSSV}</div>
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        // Lần đầu mở trang lên sẽ tự cập nhật ngay
+        updateLiveDashboard();
+
+        // ĐÂY LÀ "PHÉP THUẬT": Lắng nghe sự thay đổi LocalStorage từ các Tab khác
+        window.addEventListener('storage', (event) => {
+            if (event.key === 'sys_sessions' || event.key === 'sys_active_session_id') {
+                updateLiveDashboard();
+            }
+        });
+    </script>
+</body>
+</html>
